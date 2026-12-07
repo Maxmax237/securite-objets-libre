@@ -1,4 +1,5 @@
 import {movementReading, distanceToFix} from './recovery.mjs';
+import {mountAssistance} from './assistance.mjs';
 const el = id => document.getElementById(id);
 let borrowed = true, interval, deadline, watch, active, tracking, sequence = 0, lastRequest = 0, lastRender;
 const seenSignals = new Map();
@@ -22,11 +23,13 @@ async function api(path, body, headers={}) {
   }
   return res.json();
 }
+const help=mountAssistance(api);
 function stop() {
   if(watch!==undefined) navigator.geolocation.clearWatch(watch);
   clearTimeout(tracking?.retry); tracking=undefined; watch=undefined; active=undefined; el('signal').textContent='';
 }
-function lock() {
+function lock(preserveHelpLink=false) {
+  help.close(!preserveHelpLink);
   window.dispatchEvent(new Event("recovery-reset"));
   clearTrial(); clearGpsHelp();
   screen='guide'; family=''; matchedIds=null; inventory=[]; speech?.abort(); speech=null;searchVersion++;
@@ -510,6 +513,15 @@ function card(item) {
     }
   }else box.append(node('p',manual?'Aucun lieu enregistré.': 'En attente du premier signal.','meta'));
   if(!borrowed){
+    if(item.report) {
+      const when=new Date(item.report.at*1000).toLocaleString('fr-FR');
+      box.append(node('h3','Signalé par une personne'),node('p',when,'meta'));
+      if(item.report.note) box.append(node('p',item.report.note));
+      if(item.report.point) actions.append(button('Voir le point signalé',()=>help.showReport(item)));
+    }
+    if(item.kind!=='phone') actions.append(button('Étiquette de signalement',()=>help.manage(item,'tag')));
+    if(Number.isFinite(item.fix?.lat) && Number.isFinite(item.fix?.lon))
+      actions.append(button('Partager ce point avec un proche',()=>help.manage(item,'share')));
     if(item.kind==='phone')actions.append(button('Informations du téléphone',()=>editDetails(item)));
     if(manual)actions.append(button('Enregistrer un lieu',()=>editKey(item,'landmark')),button('Associer une balise',()=>editKey(item,'pair')));
     if (item.kind==='phone' && !source) {
@@ -831,7 +843,7 @@ el('add').onsubmit=async e=>{
       editKey(item,'landmark');
   }catch(e){el('formError').textContent=e.message;}finally{submit.disabled=false;}
 };
-window.addEventListener('pagehide',lock);
+window.addEventListener('pagehide',()=>lock(true));
 window.addEventListener('pageshow',async()=>{const gen=sequence;try {const state=await api('session');if(state.signedIn && gen===sequence)await refresh();}catch(e){tell(e.message);}});
 
 document.addEventListener('visibilitychange',()=>{

@@ -1,4 +1,6 @@
 import {generateRegistrationOptions, generateAuthenticationOptions, verifyRegistrationResponse, verifyAuthenticationResponse} from '@simplewebauthn/server';
+import assistSchema from '../drizzle/0004_item_assistance.sql' with {type:'text'};
+import assistanceClient from '../../static/assistance.mjs' with {type:'text'};
 import html from '../../static/index.html';
 import {ensureDetails, identifier} from './details.js';
 import {ensureProfiles, newVerifier, matchesPassword} from './passwords.js';
@@ -10,7 +12,7 @@ import recovery from '../../static/recovery.mjs' with {type:'text'};
 import qr from '../../static/vendor/qrcode.mjs' with {type:'text'};
 
 const page = html.replace('<html lang="fr">', '<html lang="fr" data-account="chatgpt">');
-const assets = new Map([['/',[page,'text/html']],['/index.html',[page,'text/html']],['/style.css',[css,'text/css']],['/app.js',[client,'text/javascript']],['/assistant.mjs',[assistant,'text/javascript']],['/recovery.mjs',[recovery,'text/javascript']],['/vendor/qrcode.mjs',[qr,'text/javascript']]]);
+const assets = new Map([['/',[page,'text/html']],['/index.html',[page,'text/html']],['/style.css',[css,'text/css']],['/app.js',[client,'text/javascript']],['/assistance.mjs',[assistanceClient,'text/javascript']],['/assistant.mjs',[assistant,'text/javascript']],['/recovery.mjs',[recovery,'text/javascript']],['/vendor/qrcode.mjs',[qr,'text/javascript']]]);
 const headers = {'Cache-Control':'no-store','Referrer-Policy':'no-referrer','X-Content-Type-Options':'nosniff','Permissions-Policy':'geolocation=(self)','Content-Security-Policy':"default-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; frame-src https://www.openstreetmap.org https://www.google.com; form-action 'self'"};
 const encode = bytes => btoa(String.fromCharCode(...new Uint8Array(bytes)));
 const decode = s => Uint8Array.from(atob(s), c=>c.charCodeAt(0));
@@ -44,6 +46,16 @@ function coordinates(data) {
       accuracy<=0 || accuracy>100000 || measured<now()-86400 || measured>now()+5)
     fail(422,'Position ou date de mesure invalide.');
   return {lat,lon,accuracy,measured};
+}
+const assistanceSchemas=new WeakMap();
+async function ensureAssistance(db) {
+  if (!assistanceSchemas.has(db)) {
+    const sql=assistSchema.split('--> statement-breakpoint').map(x=>db.prepare(x.trim()).bind());
+    const ready=db.batch(sql);
+    assistanceSchemas.set(db,ready);
+    try {await ready;} catch(error) {assistanceSchemas.delete(db);throw error;}
+  }
+  return assistanceSchemas.get(db);
 }
 async function handle(req, env, accountProvider, identity) {
   const url=new URL(req.url), path=url.pathname;
@@ -184,6 +196,26 @@ async function handle(req, env, accountProvider, identity) {
     await q('UPDATE items SET fix=?,measured=? WHERE writer=? AND owner IS NOT NULL AND (measured IS NULL OR measured<?)',await crypt(env.POSITION_KEY,{lat,lon,accuracy,measured},true),measured,writer,measured).run();
     return reply({ok:true});
   }
+  if (post && (path==='/api/help/read' || path==='/api/help/report')) {
+    await ensureAssistance(env.DB);
+    if (path==='/api/help/read') {
+      if (typeof body.token!=='string' || !/^[A-Za-z0-9_-]{43}$/.test(body.token)) fail(404,'Partage expiré ou arrêté.');
+      const row=await q('SELECT share_box,expires FROM item_assistance WHERE share_hash=? AND expires>?',await hash(body.token),now()).first();
+      if (!row) fail(404,'Partage expiré ou arrêté.');
+      const {point,name}=await crypt(env.POSITION_KEY,row.share_box,false);
+      return reply({point,name,expires:row.expires});
+    }
+    const code=typeof body.code==='string'?body.code.replace(/[ -]/g,'').toUpperCase():'';
+    if (!/^[A-F0-9]{20}$/.test(code)) fail(422,'Vérifiez le code de l’étiquette.');
+    if (typeof body.note!=='string' || body.note.trim().length>160) fail(422,'Le lieu doit tenir en 160 caractères.');
+    const note=body.note.trim(), point=body.point==null ? null : coordinates(body.point);
+    if (!note && !point) fail(422,'Indiquez un lieu ou ajoutez votre position.');
+    const at=now();
+    const change=await q('UPDATE item_assistance SET report=?,received=? WHERE tag_hash=? AND (received IS NULL OR received<=?)',
+      await crypt(env.POSITION_KEY,{note,point,at},true),at,await hash(code),at-60).run();
+    if (!change.meta.changes) fail(409,'Vérifiez le code ou attendez une minute après le dernier signalement.');
+    return reply({ok:true});
+  }
   const s=await activeSession();
   if(!s)fail(401,'Session expirée');
   if (req.method==='GET' && path==='/api/maps') {
@@ -191,10 +223,10 @@ async function handle(req, env, accountProvider, identity) {
     return reply({embedKey:typeof key==='string' && /^AIza[A-Za-z0-9_-]{35}$/.test(key) ? key : null});
   }
   if(req.method==='GET' && path==='/api/items'){
-    await ensureDetails(env.DB);
-    const {results}=await q('SELECT i.id,i.name,i.kind,i.lost,i.fix,d.platform,d.identifiers FROM items i LEFT JOIN item_details d ON d.item=i.id WHERE i.owner=? ORDER BY i.name',s.owner).all();
+    await Promise.all([ensureDetails(env.DB),ensureAssistance(env.DB)]);
+    const {results}=await q('SELECT a.report,i.id,i.name,i.kind,i.lost,i.fix,d.platform,d.identifiers FROM items i LEFT JOIN item_details d ON d.item=i.id LEFT JOIN item_assistance a ON a.item=i.id WHERE i.owner=? ORDER BY i.name',s.owner).all();
     const hasPasskey = !!await q('SELECT 1 FROM credentials WHERE tenant=? AND owner=? LIMIT 1',tenant,s.owner).first();
-    return reply({borrowed:!!s.guest,hasPasskey,remaining:Math.max(0,s.expires-now()),items:await Promise.all(results.map(async r=>({...r, identifiers:!s.guest && r.identifiers ? await crypt(env.POSITION_KEY,r.identifiers,false) : null,lost:!!r.lost,fix:r.fix?await crypt(env.POSITION_KEY,r.fix,false):null})))});
+    return reply({borrowed:!!s.guest,hasPasskey,remaining:Math.max(0,s.expires-now()),items:await Promise.all(results.map(async r=>({...r, report:!s.guest && r.report ? await crypt(env.POSITION_KEY,r.report,false) : null, identifiers:!s.guest && r.identifiers ? await crypt(env.POSITION_KEY,r.identifiers,false) : null,lost:!!r.lost,fix:r.fix?await crypt(env.POSITION_KEY,r.fix,false):null})))});
   }
   if (post && path === '/api/items/identify') {
     const method = body.method;
@@ -210,6 +242,35 @@ async function handle(req, env, accountProvider, identity) {
     return reply({matches});
   }
   if(!post || s.guest)fail(403);
+  const assist=path.match(/^\/api\/items\/([\w-]+)\/assistance$/);
+  if (assist) {
+    await ensureAssistance(env.DB);
+    const id=assist[1];
+    const item=await q('SELECT kind,fix,name FROM items WHERE id=? AND owner=?',id,s.owner).first();
+    if (!item) fail(404,'Objet indisponible.');
+    const action=body.action;
+    if (action==='tag') {
+      if (item.kind==='phone') fail(422,'Cette étiquette est réservée aux clés.');
+      const code=Array.from(crypto.getRandomValues(new Uint8Array(10)),n=>n.toString(16).padStart(2,'0')).join('').toUpperCase();
+      await q(`INSERT INTO item_assistance(item,tag_hash,tag_box) SELECT id,?,? FROM items WHERE id=? AND owner=?
+        ON CONFLICT(item) DO UPDATE SET tag_hash=excluded.tag_hash,tag_box=excluded.tag_box WHERE item_assistance.tag_hash IS NULL`,
+        await hash(code),await crypt(env.POSITION_KEY,code,true),id,s.owner).run();
+    } else if (action==='share') {
+      const f=item.fix ? await crypt(env.POSITION_KEY,item.fix,false) : null;
+      if (!f || !Number.isFinite(f.lat) || !Number.isFinite(f.lon)) fail(409,'Aucun point à partager pour cet objet.');
+      const token=random(), at=now(),point={lat:f.lat,lon:f.lon,accuracy:f.accuracy,measured:f.measured,source:f.source==='manual'?'manual':'gps'};
+      await q(`INSERT INTO item_assistance(item,share_hash,share_box,expires) SELECT id,?,?,? FROM items WHERE id=? AND owner=?
+        ON CONFLICT(item) DO UPDATE SET share_hash=excluded.share_hash,share_box=excluded.share_box,expires=excluded.expires
+        WHERE item_assistance.expires IS NULL OR item_assistance.expires<=?`,await hash(token),
+        await crypt(env.POSITION_KEY,{token,name:item.name,point},true),at+3600,id,s.owner,at).run();
+    } else if (action==='stop-tag' || action==='stop-share') {
+      const cols=action==='stop-tag'?'tag_hash=NULL,tag_box=NULL':'share_hash=NULL,share_box=NULL,expires=NULL';
+      await q('UPDATE item_assistance SET '+cols+' WHERE item=?',id).run();
+    } else if (action!=='status') fail(422,'Action inconnue.');
+    const row=await q('SELECT tag_box,share_box,expires FROM item_assistance WHERE item=?',id).first();
+    const share=row?.expires>now()?await crypt(env.POSITION_KEY,row.share_box,false):null;
+    return reply({code:row?.tag_box?await crypt(env.POSITION_KEY,row.tag_box,false):null,token:share?.token||null,expires:share?row.expires:null});
+  }
   if(path==='/api/items'){
     const name=typeof body.name==='string'?body.name.trim():'';
     if(!name||name.length>64)fail(422,'Nom invalide');

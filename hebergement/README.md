@@ -29,3 +29,5 @@ Dans le dossier de ce fichier, installer les dépendances avec `npm ci` et exéc
 Une passerelle de balise autonome utilise sa propre politique de jeton de service Cloudflare Access et le secret d’écriture de la balise. Tester avec un compte autorisé, une seconde session et un émetteur avant d’adopter la nouvelle adresse.
 
 Sur la passerelle de la balise, définir SECURITE_ORIGIN (adresse workers.dev du pilote), SECURITE_WRITER, CF_ACCESS_CLIENT_ID et CF_ACCESS_CLIENT_SECRET dans son environnement privé. La politique Access du jeton de service doit autoriser la transmission à /api/fix.
+
+Consulter le [guide des signalements et du partage temporaire](../ENTRAIDE.md) pour imprimer une étiquette de trousseau et partager une position avec un proche.

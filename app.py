@@ -70,6 +70,18 @@ with database() as db:
         claim TEXT UNIQUE, writer TEXT UNIQUE, fix BLOB, measured REAL, lost INTEGER DEFAULT 0);
     """)
 
+with database() as db:
+    db.executescript("""
+    CREATE TABLE IF NOT EXISTS item_assistance(item TEXT PRIMARY KEY REFERENCES items(id) ON DELETE CASCADE,
+        tag_hash TEXT UNIQUE, tag_box BLOB, report BLOB, received INTEGER, share_hash TEXT UNIQUE, share_box BLOB, expires INTEGER);
+    """)
+
+def sealed(value):
+    return cipher.encrypt(json.dumps(value).encode())
+
+def opened(value):
+    return json.loads(cipher.decrypt(value)) if value else None
+
 def deny(code=403):
     raise HTTPException(code, "Accès refusé" if code != 401 else "Session expirée")
 
@@ -235,11 +247,11 @@ def session_status(req: Request):
 def inventory(req: Request):
     with database() as db:
         s = session(db,req)
-        rows = db.execute("SELECT i.*,d.platform,d.identifiers FROM items i LEFT JOIN item_details d ON i.id=d.item WHERE i.owner=? ORDER BY i.name",(s["owner"],)).fetchall()
+        rows = db.execute("SELECT i.*,d.platform,d.identifiers,a.report FROM items i LEFT JOIN item_details d ON i.id=d.item LEFT JOIN item_assistance a ON a.item=i.id WHERE i.owner=? ORDER BY i.name",(s["owner"],)).fetchall()
         has_key = db.execute("SELECT 1 FROM credentials WHERE owner=?", (s["owner"],)).fetchone()
         return {"borrowed":bool(s["guest"]), "hasPasskey":bool(has_key), "remaining":max(0,int(s["expires"]-time.time())),
                 "items":[{"id":r["id"],"name":r["name"],"kind":r["kind"],"lost":bool(r["lost"]),
-                "platform":r["platform"], "identifiers":json.loads(cipher.decrypt(r["identifiers"])) if r["identifiers"] and not s["guest"] else None,
+                "report":opened(r["report"]) if not s["guest"] else None, "platform":r["platform"], "identifiers":json.loads(cipher.decrypt(r["identifiers"])) if r["identifiers"] and not s["guest"] else None,
                 "fix":json.loads(cipher.decrypt(r["fix"])) if r["fix"] else None} for r in rows]}
 
 @app.get("/api/maps")
@@ -409,6 +421,81 @@ def pair(item: str, body: Pair, req: Request):
         if not row:
             raise HTTPException(409, "Association impossible. Vérifiez le code et le trousseau.")
     return {"ok":True}
+
+class HelpAction(BaseModel):
+    action: str
+
+@app.post("/api/items/{item}/assistance")
+def manage_assistance(item: str, body: HelpAction, req: Request):
+    with database() as db:
+        owner=session(db,req,True)["owner"]
+        obj=db.execute("SELECT name,kind,fix FROM items WHERE id=? AND owner=?", (item,owner)).fetchone()
+        if not obj:
+            deny(404)
+        now=int(time.time())
+        if body.action == "tag":
+            if obj["kind"] == "phone":
+                raise HTTPException(422,"Cette étiquette est réservée aux clés.")
+            code=secrets.token_hex(10).upper()
+            db.execute("""INSERT INTO item_assistance(item,tag_hash,tag_box) VALUES(?,?,?) ON CONFLICT(item) DO UPDATE
+                SET tag_hash=excluded.tag_hash,tag_box=excluded.tag_box WHERE item_assistance.tag_hash IS NULL""",
+                (item,digest(code),sealed(code)))
+        elif body.action == "share":
+            fix=opened(obj["fix"])
+            if not fix or fix.get("lat") is None or fix.get("lon") is None:
+                raise HTTPException(409,"Aucun point à partager pour cet objet.")
+            token=secret()
+            point={k:fix[k] for k in ("lat","lon","accuracy","measured")}
+            point["source"]="manual" if fix.get("source")=="manual" else "gps"
+            db.execute("""INSERT INTO item_assistance(item,share_hash,share_box,expires) VALUES(?,?,?,?)
+                ON CONFLICT(item) DO UPDATE SET share_hash=excluded.share_hash,share_box=excluded.share_box,expires=excluded.expires
+                WHERE item_assistance.expires IS NULL OR item_assistance.expires<=?""",
+                (item,digest(token),sealed({"token":token,"name":obj["name"],"point":point}),now+3600,now))
+        elif body.action == "stop-share":
+            db.execute("UPDATE item_assistance SET share_hash=NULL,share_box=NULL,expires=NULL WHERE item=?",(item,))
+        elif body.action == "stop-tag":
+            db.execute("UPDATE item_assistance SET tag_hash=NULL,tag_box=NULL WHERE item=?",(item,))
+        elif body.action != "status":
+            raise HTTPException(422,"Action inconnue.")
+        row=db.execute("SELECT * FROM item_assistance WHERE item=?",(item,)).fetchone()
+        share=opened(row["share_box"]) if row and (row["expires"] or 0)>now else None
+        return {"code":opened(row["tag_box"]) if row else None,"token":share["token"] if share else None,"expires":row["expires"] if share else None}
+
+class ReadPoint(BaseModel):
+    token: str = Field(min_length=43,max_length=43)
+
+@app.post("/api/help/read")
+def read_shared_point(body: ReadPoint):
+    with database() as db:
+        row=db.execute("SELECT share_box,expires FROM item_assistance WHERE share_hash=? AND expires>?",(digest(body.token),time.time())).fetchone()
+        if not row:
+            raise HTTPException(404,"Partage expiré ou arrêté.")
+        data=opened(row["share_box"])
+        return {"name":data["name"],"point":data["point"],"expires":row["expires"]}
+
+class FoundKeys(BaseModel):
+    code: str = Field(max_length=32)
+    note: str = Field(max_length=160)
+    point: Fix | None = None
+
+@app.post("/api/help/report")
+def report_keys(body: FoundKeys):
+    code=re.sub(r"[ -]","",body.code).upper()
+    if not re.fullmatch(r"[0-9A-F]{20}",code):
+        raise HTTPException(422,"Vérifiez le code de l’étiquette.")
+    note=body.note.strip()
+    if not note and not body.point:
+        raise HTTPException(422,"Indiquez un lieu ou ajoutez votre position.")
+    now=int(time.time())
+    if body.point and not now-86400 <= body.point.measured <= now+5:
+        raise HTTPException(422,"Date de mesure invalide.")
+    with database() as db:
+        data={"at":now,"note":note,"point":body.point.model_dump() if body.point else None}
+        changed=db.execute("""UPDATE item_assistance SET report=?,received=? WHERE tag_hash=?
+            AND (received IS NULL OR received<=?)""",(sealed(data),now,digest(code),now-60)).rowcount
+        if not changed:
+            raise HTTPException(409,"Vérifiez le code ou attendez une minute après le dernier signalement.")
+        return {"ok":True}
 
 @app.post("/api/items/{item}/{action}")
 def update(item: str, action: str, req: Request):

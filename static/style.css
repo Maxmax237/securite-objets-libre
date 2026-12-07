@@ -75,3 +75,7 @@ header{padding-block:16px}.brand{font-size:1.25rem}
 #mapDistance,#mapHistory{font-size:.95rem}
 #mapHistory ol{padding-left:1.4rem;font-variant-numeric:tabular-nums}
 #mapDialog .actions{margin-block:.7rem}
+#helpDialog{max-height:85dvh}#helpBody,.report-label{display:grid;gap:.75rem}#helpBody p,#helpBody small,#helpMessage:empty{margin:0}#helpBody input{font-size:1rem}
+#helpBody iframe{border:0;width:100%;height:min(42dvh,320px)}.report-label{padding:.7rem;border:1px solid #bdcbb9;text-align:center;justify-items:center;overflow-wrap:anywhere}
+.report-label canvas{width:150px;height:150px}#helpClose{margin-top:.8rem}.help-entry{margin-top:1.3rem}
+@media print{body.print-report>*:not(main),body.print-report main>*:not(#helpDialog),body.print-report #helpDialog>*:not(#helpBody),body.print-report #helpBody>*:not(.report-label){display:none!important}body.print-report #helpDialog{position:static;display:block;max-height:none;border:0}body.print-report #helpDialog::backdrop{background:transparent}}

@@ -104,6 +104,11 @@
     <button id="discardFinder" type="button">Effacer le point</button></div></div>
   </details>
 </section>
+<p class="help-entry"><button id="helpEntry" type="button">J’ai une étiquette ou un lien partagé</button></p>
+<dialog id="helpDialog" aria-labelledby="helpHeading">
+  <h2 id="helpHeading" tabindex="-1"></h2><div id="helpBody"></div><p id="helpMessage" role="status" aria-live="polite"></p>
+  <button id="helpClose" type="button">Fermer</button>
+</dialog>
 <p id="status" role="status" aria-live="polite"></p>
 <dialog id="detailsDialog" aria-labelledby="detailsTitle"><form id="phoneDetails">
 <h2 id="detailsTitle" tabindex="-1" autofocus>Informations du téléphone</h2><div class="dialog-fields"><p>Ces champs facultatifs permettent de retrouver la fiche dans votre compte.</p>

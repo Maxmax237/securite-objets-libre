@@ -25,3 +25,9 @@ export const passwordProfiles = sqliteTable('password_profiles', {
 export const itemDetails = sqliteTable('item_details', {
  item: text().primaryKey().references(()=>items.id,{onDelete:'cascade'}), platform: text().notNull().default(''), identifiers: text()
 });
+
+export const itemAssistance = sqliteTable('item_assistance', {
+ item: text().primaryKey().references(()=>items.id,{onDelete:'cascade'}),
+ tag_hash: text().unique(), tag_box: text(), report: text(), received: integer(),
+ share_hash: text().unique(), share_box: text(), expires: integer()
+});
