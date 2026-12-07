@@ -1,0 +1,8 @@
+CREATE TABLE IF NOT EXISTS password_profiles (
+  tenant TEXT PRIMARY KEY NOT NULL,
+  username TEXT NOT NULL,
+  salt TEXT NOT NULL,
+  verifier TEXT NOT NULL,
+  attempts INTEGER NOT NULL DEFAULT 0,
+  window_end INTEGER NOT NULL DEFAULT 0
+);

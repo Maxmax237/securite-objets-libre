@@ -1,0 +1,5 @@
+CREATE TABLE IF NOT EXISTS item_details (
+  item TEXT PRIMARY KEY NOT NULL REFERENCES items(id) ON DELETE CASCADE,
+  platform TEXT NOT NULL DEFAULT '',
+  identifiers TEXT
+);

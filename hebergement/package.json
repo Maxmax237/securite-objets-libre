@@ -1,0 +1,21 @@
+{
+  "name": "securite-hebergement",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "bash scripts/build.sh",
+    "validate": "node scripts/validate-artifact.mjs",
+    "build:cloudflare": "bash scripts/build-cloudflare.sh",
+    "test": "npm run build && npm run validate && npm run build:cloudflare && node scripts/check-accounts.mjs && node scripts/check-recovery.mjs"
+  },
+  "dependencies": {
+    "@simplewebauthn/server": "14.1.0"
+  },
+  "devDependencies": {
+    "drizzle-kit": "0.31.8",
+    "drizzle-orm": "0.45.1",
+    "esbuild": "0.28.2",
+    "jsqr": "1.4.0",
+    "wrangler": "4.171.0"
+  }
+}

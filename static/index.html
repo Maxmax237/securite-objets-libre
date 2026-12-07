@@ -1,0 +1,137 @@
+<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="theme-color" content="#102d2b"><title>Sécurité · Retrouver mes objets</title><link rel="stylesheet" href="/style.css"><script type="module" src="/app.js"></script></head><body>
+<header><span class="brand"><i aria-hidden="true">◎</i> Sécurité</span><button id="logout" hidden>Verrouiller</button></header>
+<main>
+<section id="welcome">
+<div class="hero" id="welcomeHero"><div class="intro"><h1>Retrouvez vos<br>objets personnels.</h1><p>Retrouvez le dernier signal de vos appareils associés ou le lieu enregistré de vos clés. Chaque personne dispose de son propre espace.</p></div><div class="radar" aria-hidden="true"><span>⌖</span></div></div>
+<div class="access">
+  <div><h2 id="authTitle">Bienvenue sur Sécurité</h2>
+    <p id="authIntro">Créez votre espace ou connectez-vous pour lancer une recherche.</p></div>
+  <div class="buttons">
+    <div id="choices" class="buttons">
+      <button class="primary" id="join">Créer mon compte</button>
+      <button id="login">J’ai déjà un compte</button>
+    </div>
+    <form id="accountForm" method="post" autocomplete="on" hidden>
+      <div id="localFields" class="buttons" hidden>
+        <label>Nom de connexion<input id="username" name="username" maxlength="64" autocomplete="username" autocapitalize="none" spellcheck="false"></label>
+        <label>Mot de passe<input id="password" name="password" type="password" maxlength="128" autocomplete="current-password"></label>
+        <label id="confirmLabel" hidden>Confirmez le mot de passe<input id="confirmation" name="confirmation" type="password" maxlength="128" autocomplete="new-password"></label>
+        <button id="showPassword" class="text-action" type="button" aria-pressed="false">Afficher le mot de passe</button>
+        <small id="passwordHint" hidden>12 caractères minimum. Vous pouvez enregistrer ce mot de passe dans le gestionnaire de votre navigateur.</small>
+      </div>
+      <label id="borrowedMode" hidden><input id="borrowed" type="checkbox"> Appareil emprunté · lecture seule pendant 5 minutes</label>
+      <button id="submitAccount" class="primary">Continuer</button>
+      <button id="legacyLogin" type="button" hidden>Utiliser ma clé d’accès</button>
+      <button id="backAuth" type="button">Retour</button>
+    </form>
+    <a id="siteSignin" href="/signin-with-chatgpt?return_to=%2F" target="_top" hidden>Me connecter avec ChatGPT</a>
+    <p id="authStatus" role="status" aria-live="polite"></p>
+    <details id="browserHelp">
+      <summary>Ouvrir ce site dans Safari</summary>
+      <p>Copiez le lien, ouvrez Safari sur votre iPhone et collez-le dans la barre d’adresse. Si le site vous le demande, connectez-vous avec le compte ChatGPT autorisé.</p>
+      <button id="copySite" type="button">Copier le lien du site</button>
+      <input id="siteAddress" aria-label="Adresse du site à copier" readonly hidden>
+    </details>
+  </div>
+</div>
+</section>
+<section id="desk" hidden>
+<nav class="workspace-nav" aria-label="Mon espace"><button type="button" id="toSearch" aria-pressed="true">Rechercher</button><button type="button" id="toItems" aria-pressed="false">Mes objets</button></nav>
+<div id="guide">
+  <h1 tabindex="-1" id="guideTitle">Qu’avez-vous égaré ?</h1>
+  <p>Choisissez un objet ou décrivez-le à l’assistant.</p>
+  <div class="object-choices">
+    <button id="choosePhone" class="object-choice" type="button"><span class="phone-icon" aria-hidden="true"></span><span>Téléphone<small>iPhone ou Android</small></span><b aria-hidden="true">›</b></button>
+    <button id="chooseKeys" class="object-choice" type="button"><span class="key-icon" aria-hidden="true">⚿</span><span>Clés<small>Maison, porte ou voiture</small></span><b aria-hidden="true">›</b></button>
+  </div>
+  <form id="guideForm"><label for="description">Décrire ma perte</label><input id="description" maxlength="240" placeholder="J’ai égaré mes clés de maison…" autocomplete="off"><div class="actions"><button class="primary">Rechercher</button><button id="dictate" type="button">Dicter</button></div></form>
+  <p id="guideReply" role="status"></p>
+</div>
+<div id="results" hidden>
+  <button class="text-action" id="backGuide" type="button">‹ Changer d’objet</button>
+  <h1 id="resultTitle" tabindex="-1">Mes objets</h1>
+  <p id="resultIntro"></p>
+  <div id="systems" class="actions" aria-label="Type de téléphone" hidden><button type="button" data-family="">Tous</button><button type="button" data-family="ios">iPhone</button><button type="button" data-family="android">Android</button></div>
+  <div class="actions"><button id="reloadItems" type="button">Actualiser les signaux</button><button id="new" class="primary">Associer un objet</button></div>
+  <p id="mode"></p>
+<section id="gpsHelp" hidden aria-labelledby="gpsHelpTitle">
+  <h2 id="gpsHelpTitle" tabindex="-1">Autoriser la localisation</h2><p id="gpsReason"></p>
+  <p id="gpsSteps"></p><button type="button" id="gpsRetry" class="primary">Réessayer la localisation</button>
+</section>
+<section id="trialPanel" hidden aria-labelledby="trialTitle">
+  <h2 id="trialTitle" tabindex="-1">Essai de déplacement</h2>
+  <div role="status" aria-live="polite"><p id="trialStatus"></p><p id="trialDetails" class="meta"></p></div>
+  <button id="endTrial" type="button">Terminer l’essai</button>
+</section><div id="list"></div>
+<details id="accountSettings" hidden><summary>Sécurité du compte</summary>
+  <p id="keyInfo"></p><button id="attach" type="button">Ajouter une clé d’accès</button>
+</details><p id="signal" role="status"></p></div></section>
+<section id="recovery" hidden aria-label="Autres méthodes">
+  <section id="phoneHelp" hidden><h2>Autres méthodes pour le téléphone</h2>
+    <details><summary>Rechercher par IMEI, e-mail ou numéro</summary>
+      <p>Retrouvez une fiche grâce à un identifiant enregistré dans votre compte. Sa position vient du dernier signal GPS reçu.</p>
+      <form id="identify"><label>Identifiant à rechercher<select id="idMethod"><option value="imei">IMEI (15 chiffres)</option><option value="email">Adresse e-mail</option><option value="tel">Numéro avec indicatif</option></select></label>
+      <label>Valeur<input id="idValue" required maxlength="254" autocomplete="off" inputmode="numeric"></label><button>Rechercher dans mes téléphones</button><p id="idResult" role="status"></p></form>
+    </details>
+    <details><summary>Préparer une demande de nouvelles</summary>
+    <form id="contactForm" autocomplete="off">
+      <h3 id="contactHeading">Demander des nouvelles par e-mail</h3>
+      <p>Écrivez au propriétaire ou à une personne susceptible d’avoir retrouvé le téléphone. Elle pourra répondre avec un lieu ou un point de carte de son choix.</p>
+      <label id="emailLabel">Adresse e-mail<input type="email" id="recoveryEmail" maxlength="254" autocomplete="off" inputmode="email"></label>
+      <label id="phoneLabel" hidden>Numéro à contacter avec indicatif<input type="tel" id="recoveryTel" maxlength="32" placeholder="+237…" autocomplete="off"></label>
+      <p id="contactMessage" class="sample"></p>
+      <div class="actions"><button id="compose" class="primary">Préparer l’e-mail</button><button id="copyMessage" type="button">Copier le message</button></div>
+      <button type="button" id="switchContact">Sans réponse ou sans e-mail ? Essayer le SMS</button>
+      <p id="contactStatus" role="status"></p>
+    </form></details>
+  </section>
+  <section id="keysHelp" hidden><h2>Autres méthodes pour les clés</h2>
+    <p>Avec une balise GPS Sécurité associée, sa fiche affiche le dernier signal. Sans balise, consultez le repère enregistré quand vous avez posé le trousseau.</p>
+    <details><summary>Créer une étiquette de retour avec QR code</summary>
+    <form id="tagForm" autocomplete="off"><h3>Créer une étiquette de retour</h3><p>Attachez cette étiquette à vos clés. La personne qui scanne le code pourra appeler le numéro imprimé sans compte Sécurité. Choisissez un numéro que vous acceptez de rendre visible.</p>
+      <label>Numéro de rappel avec indicatif<input id="tagNumber" type="tel" maxlength="32" placeholder="+237…" required autocomplete="off"></label>
+      <button>Créer mon étiquette</button><p id="tagStatus" role="status"></p>
+    </form>
+    <div id="tagResult" hidden><div id="printTag"><strong>Vous avez trouvé ces clés ?</strong><canvas id="tagCode" width="246" height="246" aria-label="QR code pour appeler le numéro imprimé"></canvas><span id="tagCaption"></span></div>
+      <button id="printReturnTag" type="button">Imprimer ou enregistrer en PDF</button></div></details>
+  </section>
+  <details id="finder"><summary>J’ai trouvé l’objet et je veux partager un lieu</summary>
+    <p>Si vous êtes avec l’objet, vous pouvez relever votre position une seule fois. Vérifiez le point puis choisissez à qui l’envoyer. Vous pouvez aussi indiquer un lieu de rendez-vous par écrit dans votre messagerie.</p>
+    <button id="locateFinder" type="button">Relever ma position une fois</button>
+    <p id="finderStatus" role="status"></p>
+    <div id="finderResult" hidden><label>Point à partager<input id="finderPoint" readonly></label>
+    <div class="actions"><button id="shareFinder" type="button">Copier ce point</button>
+    <button id="discardFinder" type="button">Effacer le point</button></div></div>
+  </details>
+</section>
+<p id="status" role="status" aria-live="polite"></p>
+<dialog id="detailsDialog" aria-labelledby="detailsTitle"><form id="phoneDetails">
+<h2 id="detailsTitle" tabindex="-1" autofocus>Informations du téléphone</h2><div class="dialog-fields"><p>Ces champs facultatifs permettent de retrouver la fiche dans votre compte.</p>
+<label>Système<select id="platform"><option value="">Non renseigné</option><option value="ios">iPhone</option><option value="android">Android</option></select></label>
+<label>IMEI<input id="detailImei" inputmode="numeric" maxlength="15" pattern="[0-9]{15}"></label>
+<label>E-mail associé<input id="detailEmail" type="email" autocapitalize="none" spellcheck="false" maxlength="254"></label>
+<label>Numéro avec indicatif<input id="detailTel" type="tel" enterkeyhint="done" maxlength="32" placeholder="+237…"></label>
+<p id="detailsError" role="alert"></p></div><div class="actions dialog-actions"><button id="cancelDetails" type="button">Annuler</button><button class="primary">Enregistrer</button></div></form></dialog>
+<dialog id="mapDialog" aria-labelledby="mapTitle"><h2 id="mapTitle">Dernier point reçu</h2><p id="mapTime"></p><p id="mapCoords"></p>
+<div id="mapSurface"></div><p id="mapDistance" role="status"></p>
+<div class="actions"><button id="nearMap" type="button">Mesurer depuis ma position</button>
+<button id="googleSatellite" type="button" hidden>Vue satellite Google</button><button id="googleWalk" type="button" hidden>Itinéraire à pied avec Google</button></div>
+<details id="mapHistory" hidden><summary>Signaux reçus pendant cette consultation</summary><ol id="mapList"></ol></details><p id="mapNotice">Afficher les rues communique ce point à OpenStreetMap.</p><div class="actions"><button id="loadMap" type="button">Afficher la carte ici</button><button id="closeMap" type="button">Fermer</button></div></dialog>
+<dialog id="keyDialog" aria-labelledby="keyTitle">
+  <h2 id="keyTitle">Clé d’accès</h2><p id="keyIntro"></p>
+  <p id="keyMessage" role="status" aria-live="polite"></p>
+  <div class="actions"><button class="primary" id="confirmKey" type="button" disabled>Préparation…</button>
+  <button id="cancelKey" type="button">Fermer</button></div>
+</dialog>
+<dialog id="form"><form id="add"><h2>Associer un objet</h2><label>Type d’objet<select id="kind"><option value="phone">Ce téléphone</option><option value="phone-remote">Un autre téléphone</option><option value="key-manual">Trousseau sans balise</option><option value="key">Trousseau avec balise GPS compatible</option></select></label><label>Nom<input id="name" required maxlength="64" placeholder="Ex. Clés de la maison"></label><label id="remoteSystemLabel" hidden>Système du téléphone à retrouver<select id="remoteSystem"><option value="">À préciser</option><option value="ios">iPhone</option><option value="android">Android</option></select></label><label id="claimLabel" hidden>Code fourni avec la balise GPS<input id="claim" maxlength="128" autocomplete="off"></label><p id="hint">La transmission demande votre accord et fonctionne pendant que cette page est ouverte.</p><p id="formError" role="alert"></p><div class="actions"><button type="button" id="cancel">Annuler</button><button class="primary">Associer</button></div></form></dialog>
+<dialog id="keyEdit" aria-labelledby="editTitle">
+<form id="editForm"><h2 id="editTitle"></h2>
+<div id="landmarkFields"><label>Où avez-vous laissé vos clés ?<input id="placeNote" maxlength="160" placeholder="Ex. Chez maman, sur la table"></label>
+<button type="button" id="locateHere">Ajouter ma position actuelle</button><p id="placeInfo" role="status"></p></div>
+<div id="pairFields" hidden><label>Code de la balise GPS compatible<input id="pairCode" maxlength="128" autocomplete="off"></label>
+<button id="programEmitter" type="button">Configurer ma propre balise GPS programmable</button></div>
+<div id="programFields" hidden><p>Installez ce secret d’émission sur votre balise GPS compatible ou sur sa passerelle. Sur le site privé, la passerelle doit aussi disposer d’un accès machine autorisé. Ce secret permet d’envoyer une position pour ce trousseau.</p>
+<label>Secret à copier avant l’association<input id="writerSecret" autocomplete="off" readonly spellcheck="false"></label></div>
+<p id="editError" role="alert"></p><div class="actions"><button type="button" id="cancelEdit">Annuler</button><button class="primary" id="saveEdit">Enregistrer</button></div>
+</form></dialog>
+</main><footer>Sécurité <span>Localisation privée</span></footer></body></html>
